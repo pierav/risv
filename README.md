@@ -17,7 +17,7 @@ git clone https://github.com/riscv-collab/riscv-gnu-toolchain
 cd riscv-gnu-toolchain
 # Build here without C
 ./configure --prefix=`realpath ..` --with-arch=rv64imafd
-make
+make linux -j$(nproc)
 ```
 
 # 1) Build Buzybox
@@ -54,11 +54,12 @@ qemu-riscv64 busybox
 ```sh
 # Build ramdisk
 mkdir initramfs
+cd initramfs
 
 # Setup defaults binaries
-LDFLAGS=--static make -C busybox install CONFIG_PREFIX=../initramfs
+LDFLAGS=--static make -C ../busybox install CONFIG_PREFIX=../initramfs
 
-tree initramfs
+tree ../initramfs
 # initramfs
 # ├── bin
 # │   ├── arch -> busybox
@@ -70,33 +71,32 @@ tree initramfs
 # ...
 
 # Copy the lib you want
-mkdir initramfs/lib
-cp $TOOLCHAIN_PATH/sysroot/ld-linux-riscv64-lp64d.so.1 # (optional)
+mkdir lib
+cp $TOOLCHAIN_PATH/sysroot/ld-linux-riscv64-lp64d.so.1 lib/ # (optional)
 # ...
 
 # Needed for buzybox
 mkdir dev
-cd dev
-sudo mknod sda b 8 0 
-sudo mknod console c 5 1
-
+fakeroot # Create fake nodes
+sudo mknod dev/sda b 8 0 
+sudo mknod dev/console c 5 1
 
 # Setup init script
-vim initramfs/init
+vim init
 # write:
 # ------ begin ------
-# #!/bin/busybox sh
-# echo "Hello"
-# mount -t devtmpfs  devtmpfs  /dev
-# setsid cttyhack sh
+#!/bin/busybox sh
+echo "Hello"
+mount -t devtmpfs  devtmpfs  /dev
+setsid cttyhack sh
 # ------ end ------
 
-chmod +x initramfs/init
-# 
+chmod +x init
 
 # Build cpio
-cd initramfs
 find . -print0 | cpio --null -ov --format=newc | gzip -9 > ../initramfs.cpio.gz
+exit # Leave fakeroot
+
 ```
 
 # 2) Build Linux
@@ -107,6 +107,7 @@ find . -print0 | cpio --null -ov --format=newc | gzip -9 > ../initramfs.cpio.gz
 export MYCPIO=`realpath initramfs.cpio.gz`
 export CROSS_COMPILE=<TOOLCHAIN_PATH>/bin/riscv64-unknown-linux-gnu-
 export ARCH=riscv
+export MYCPIO=`realpath initramfs.cpio.gz`
 # Clone
 git clone https://github.com/torvalds/linux.git --depth 1 --branch v6.18-rc2
 make -C linux menuconfig
@@ -116,8 +117,7 @@ vim linux/.config
 # 3) Disable : CONFIG_RISCV_ISA_C
 # 4) Set     : CONFIG_INITRAMFS_SOURCE="${MYCPIO}"
 # 5) Set     : CONFIG_CMDLINE="earlyprintk earlycon rootfstype=ramfs"
-export MYCPIO=`realpath initramfs.cpio.gz`
-make
+make -C linux -j$(nproc)
 ```
 
 Check with qemu (kernel mode)
