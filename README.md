@@ -18,6 +18,10 @@ cd riscv-gnu-toolchain
 # Build here without C
 ./configure --prefix=`realpath ..` --with-arch=rv64imafd
 make linux -j$(nproc)
+
+# Optionnal: build for softfloat
+# --with-abi=lp64       : not lp64d
+# --enable-multilib=no  : avoids accidental hard-float builds
 ```
 
 # 1) Build Buzybox
@@ -35,6 +39,9 @@ make menuconfig
 
 # Build in static
 LDFLAGS=--static CFLAGS=-g make -j 8
+
+# Optionnal: build with softfloat
+# CFLAGS="-march=rv64ima -mabi=lp64"
 ```
 
 Check with qemu (user mode):
@@ -57,7 +64,7 @@ mkdir initramfs
 cd initramfs
 
 # Setup defaults binaries
-LDFLAGS=--static make -C ../busybox install CONFIG_PREFIX=../initramfs
+LDFLAGS=--static CFLAGS=<> make -C ../busybox install CONFIG_PREFIX=../initramfs
 
 tree ../initramfs
 # initramfs
@@ -78,8 +85,8 @@ cp $TOOLCHAIN_PATH/sysroot/ld-linux-riscv64-lp64d.so.1 lib/ # (optional)
 # Needed for buzybox
 mkdir dev
 fakeroot # Create fake nodes
-sudo mknod dev/sda b 8 0 
-sudo mknod dev/console c 5 1
+mknod dev/sda b 8 0 
+mknod dev/console c 5 1
 
 # Setup init script
 vim init
@@ -129,7 +136,7 @@ qemu-system-riscv64 -nographic -machine virt -m 10g -kernel linux/arch/riscv/boo
 
 
 ```sh
-# Open sbi config
+# OpenSBI config
 export CROSS_COMPILE=<TOOLCHAIN_PATH>/bin/riscv64-unknown-linux-gnu-
 export PLATFORM_RISCV_ISA=rv64imafd_zicsr_zifencei
 export PLATFORM=generic
